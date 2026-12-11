@@ -173,4 +173,4 @@ curl -H "Authorization: Bearer $TOKEN" \
 | `correlationId`  | string  | Correlation id propagated from the originating request                                         |
 
 The schema mirrors the `audit_logs` table created by the Liquibase changeset
-`db/changelog/system/20260522120000-initial-schema.xml`.
+`db/changelog/system/20260703125904-initial-schema.xml`.
