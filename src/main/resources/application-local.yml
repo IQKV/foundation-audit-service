@@ -1,14 +1,12 @@
 # ===================================================================
 # Spring Boot configuration for the "local" profile.
-# Overrides base: enables Liquibase with demo data, relaxes actuator,
+# Overrides base: enables demo Liquibase contexts, relaxes actuator,
 # enables debug logging.
 # Run infrastructure with: docker compose up postgres-auditservice rabbitmq-auditservice
 # ===================================================================
 
 spring:
   liquibase:
-    enabled: false
-    change-log: classpath:db/changelog/system/db.changelog-system.xml
     contexts: demo
 
 management:
@@ -29,6 +27,3 @@ iqkv:
   messaging:
     rabbitmq:
       enabled: true
-  liquibase:
-    system-change-log: db/changelog/system/db.changelog-system.xml
-    tenant-change-log: db/changelog/tenant/db.changelog-tenant.xml
