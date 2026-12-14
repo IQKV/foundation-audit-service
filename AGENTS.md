@@ -253,7 +253,10 @@ Before making recommendations, agents should understand the project's technology
 - SpringDoc OpenAPI 3
 - Swagger UI
 
-- Mapper interfaces are backed by `src/main/resources/mappers/AuditMapper.xml`; `MyBatisAuditStore` is the `AuditStore` implementation used by the application layer`r`n- Liquibase changelogs live under `db/changelog/{system,tenant}/``r`n`r`n**Build & Deployment**
+- Mapper interfaces are backed by `src/main/resources/mappers/AuditMapper.xml`; `MyBatisAuditStore` is the `AuditStore` implementation used by the application layer
+- Liquibase changelogs live under `db/changelog/{system,tenant}/`
+
+**Build & Deployment**
 
 - Maven 3.9.0+
 - Docker (Dockerfile present)
@@ -506,13 +509,26 @@ class AuditLogOrchestratorTest {
   @Mock
   private AuditStore auditStore;
 
-  private AuditLogOrchestrator auditLogOrchestrator;`r`n`r`n  @BeforeEach`r`n  void setUp() {`r`n    auditLogOrchestrator = new AuditLogOrchestrator(userRepository);`r`n  }
+  private AuditLogOrchestrator auditLogOrchestrator;
+
+  @BeforeEach
+  void setUp() {
+    auditLogOrchestrator = new AuditLogOrchestrator(userRepository);
+  }
 
   @Test
   @DisplayName("Should create user successfully")
   void shouldCreateUser() {
     // Arrange
-    var record = AuditRecord.builder().action("login").build();`r`n    when(auditStore.save(record)).thenReturn(record);`r`n`r`n    // Act`r`n    var result = auditLogOrchestrator.persist(record);`r`n`r`n    // Assert`r`n    assertThat(result.action()).isEqualTo("login");`r`n    verify(auditStore).save(record);
+    var record = AuditRecord.builder().action("login").build();
+    when(auditStore.save(record)).thenReturn(record);
+
+    // Act
+    var result = auditLogOrchestrator.persist(record);
+
+    // Assert
+    assertThat(result.action()).isEqualTo("login");
+    verify(auditStore).save(record);
   }
 }
 ```
@@ -548,7 +564,14 @@ class UserServiceIntegrationTest {
 **Architecture Tests with ArchUnit:**
 
 ```java
-@AnalyzeClasses(packagesOf = AuditServiceApplication.class, importOptions = DoNotIncludeTests.class)`r`nclass TechnicalStructureTest {`r`n`r`n  @ArchTest`r`n  static final ArchRule respectsTechnicalArchitectureLayers = onionArchitecture()`r`n      .withOptionalLayers(true)`r`n      .ignoreDependency(belongToAnyOf(AuditServiceApplication.class), alwaysTrue());`r`n}
+@AnalyzeClasses(packagesOf = AuditServiceApplication.class, importOptions = DoNotIncludeTests.class)
+class TechnicalStructureTest {
+
+  @ArchTest
+  static final ArchRule respectsTechnicalArchitectureLayers = onionArchitecture()
+      .withOptionalLayers(true)
+      .ignoreDependency(belongToAnyOf(AuditServiceApplication.class), alwaysTrue());
+}
 ```
 
 ### Maven Command Best Practices for AI Agents
