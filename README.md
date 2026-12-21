@@ -1,6 +1,6 @@
-> ## What is this service all about?
+> ## What is this template all about?
 >
-> Centralized auditing microservice for the iQ Key Value platform. It passively consumes business events without intrusive changes to domain services and normalizes them into a unified, queryable audit trail.
+> A production-ready starter kit that comes with the routine checks already in place — CI build, commit-message and pull-request title validation, and automated dependency updates. It lets you start from working functionality rather than wiring the basics from scratch.
 
 ---
 
