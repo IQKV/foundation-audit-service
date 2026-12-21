@@ -1,16 +1,10 @@
-> ## 🤔 What is this service all about?
+> ## What is this service all about?
 >
-> - Centralized auditing microservice for the iQ Key Value platform.
-> - Passive observation: consumes business events without intrusive changes to domain services.
-> - Normalizes diverse platform events into a unified, queryable audit trail.
-> - Make the project easy to maintain with **8 issue templates**.
-> - Quick-start documentation
-> - Manage issues with **20 issue labels**.
-> - Make _community healthier_ with all the guides like code of conduct, contributing, support, security...
+> Centralized auditing microservice for the iQ Key Value platform. It passively consumes business events without intrusive changes to domain services and normalizes them into a unified, queryable audit trail.
 
 ---
 
-# 📋 iQ Key Value Audit Service
+# iQ Key Value Audit Service
 
 Centralized microservice for platform-wide event consumption, transformation, and storage. Acts as the source of truth for all activity logs across the iQ Key Value ecosystem.
 
@@ -218,17 +212,13 @@ src/main/java/com/iqkv/foundation/auditservice/
 └── AuditServiceApplication.java
 ```
 
-## License
-
-This project is licensed under the Apache License. See the [LICENSE](LICENSE) file for details.
-
 ## Contributing
 
 Please read our [Contributing Guidelines](.github/CONTRIBUTING.md) and [Code of Conduct](.github/CODE_OF_CONDUCT.md).
 
 ---
 
-## 🧩 Boilerplate Architecture
+## Boilerplate Architecture
 
 - **Passive Consumption**: Spring AMQP `@RabbitListener` on the `iqkv.audit.service.events` queue, bound with `#` to the shared `iqkv.events` exchange, captures platform-wide events without modifying source microservices
 - **Persistence**: MyBatis with XML mappers + PostgreSQL; a custom `JsonbTypeHandler` stores dynamic event metadata; Liquibase manages system and per-tenant schemas through `foundation-tenancy`
@@ -238,3 +228,7 @@ Please read our [Contributing Guidelines](.github/CONTRIBUTING.md) and [Code of 
 - **Quality Tools**: Checkstyle, JaCoCo (60% gate), ArchUnit, commit convention enforcement
 
 > See [AGENTS.md](AGENTS.md) for repository structure, DDD patterns, and agent guidelines.
+
+## License
+
+This project is licensed under the Apache License. See the [LICENSE](LICENSE) file for details.
