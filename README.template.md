@@ -1,18 +1,10 @@
 # Foundation Audit Service
 
-Centralized microservice for platform-wide event consumption, transformation, and storage. Acts as the single source of truth for all activity logs across the Key Value Platform.
+Centralized microservice for platform-wide event consumption, transformation, and storage.
+Acts as the single source of truth for all activity logs across the Key Value Platform.
 
-## About
-
-The Audit service handles the aggregation and storage of activity logs from all platform services:
-
-- **Passive Observation** — acts as a platform-wide observer by binding to the existing `iqkv.events` exchange; requires zero code changes in domain services for basic auditing
-- **Event Transformation** — maps domain-specific data (e.g., `UserEvent`, `TenantEvent`) into a generic `AuditRecord` format with enriched technical context
-- **Technical Context Enrichment** — captures client IP addresses and User-Agents propagated from the Gateway to provide a complete "who, when, where" for every action
-- **Storage Isolation** — maintains its own dedicated database (PostgreSQL by default), ensuring that high-volume audit logging doesn't impact business-critical transactions
-- **Extensible Architecture (SPI)** — persistence and context propagation are decoupled behind the `foundation-audit-spi` contract (`AuditLogService`, `AuditContextInterceptor`), so alternative audit backends can be plugged in without touching the domain layer
-- **High-Sensitivity Tracking** — the single audit queue binds to the whole platform exchange, so explicit `audit.*` events are captured alongside regular domain events
-- **Admin Search API** — provides a secured, paginated, and filterable API for Platform Administrators to review audit trails across all tenants
+![CI](https://img.shields.io/github/actions/workflow/status/IQKV/foundation-audit-service/build-maven-project.yml?label=CI)
+![License](https://img.shields.io/github/license/IQKV/foundation-audit-service)
 
 ## Quick Links
 
@@ -21,36 +13,65 @@ The Audit service handles the aggregation and storage of activity logs from all 
 - [Deployment Guide](./docs/deployment/README.md)
 - [Contributing Guidelines](.github/CONTRIBUTING.md)
 
+---
+
+## What this service does
+
+The Audit service is the compliance and observability backbone of the platform. It binds
+passively to the shared `iqkv.events` RabbitMQ exchange and captures every event published
+by any platform service — with zero code changes required in those services.
+
+Each raw event is transformed into a standardized `AuditRecord` with enriched context:
+the client IP and User-Agent are propagated from the Gateway headers, entity type and
+severity are inferred from the routing key and action keywords, and the full original
+payload is stored as JSONB for complete traceability. The result is a searchable,
+paginated audit trail queryable by platform administrators.
+
+The service maintains its own dedicated database, keeping high-volume audit writes isolated
+from business-critical transactions. Persistence and context propagation are decoupled
+behind the `foundation-audit-spi` contract, so alternative audit backends can be plugged
+in without touching the domain layer.
+
+---
+
+## Messaging
+
+The service binds two queues to the shared `iqkv.events` topic exchange:
+
+| Queue                            | Binding          | Description                             |
+| -------------------------------- | ---------------- | --------------------------------------- |
+| `iqkv.audit.service.events`      | `#`              | Passive capture of every platform event |
+| `iqkv.audit.tenant.provisioning` | `tenant.created` | Runs Liquibase tenant migrations        |
+
+Failed deliveries are dead-lettered to `iqkv.audit.service.events.dlq` via `iqkv.dlx`
+after 3 attempts with exponential backoff.
+
+---
+
 ## API
 
 Base path: `/api/v1/audit/admin/logs`
 
-### Audit Log Management — `/api/v1/audit/admin/logs`
+| Method | Path             | Auth                 | Description                                                                |
+| ------ | ---------------- | -------------------- | -------------------------------------------------------------------------- |
+| `GET`  | `/`              | JWT `PLATFORM_ADMIN` | Search audit logs (paginated; filter by `tenantKey`, `action`, `severity`) |
+| `GET`  | `/stats/actions` | JWT `PLATFORM_ADMIN` | Counts of audit records grouped by action type                             |
+| `GET`  | `/{id}`          | JWT `PLATFORM_ADMIN` | Get a single audit record (full details, JSONB metadata) by UUID           |
 
-| Method | Path             | Auth                 | Description                                                                 |
-| :----- | :--------------- | :------------------- | :-------------------------------------------------------------------------- |
-| `GET`  | `/`              | JWT `PLATFORM_ADMIN` | Search audit logs (paginated; filter by `tenantKey`, `action`, `severity`). |
-| `GET`  | `/stats/actions` | JWT `PLATFORM_ADMIN` | Counts of audit records grouped by action type.                             |
-| `GET`  | `/{id}`          | JWT `PLATFORM_ADMIN` | Get a single audit record (full details, JSONB metadata) by UUID.           |
+See [docs/api/README.md](./docs/api/README.md) for parameters, pagination, and error format.
 
-> Auth legend: `JWT PLATFORM_ADMIN` = valid Bearer token whose `authorities` claim contains `PLATFORM_ADMIN`.
-> See [API Documentation](./docs/api/README.md) for parameters, pagination and error format.
+---
 
 ## Tech Stack
 
 - Java 25 / Spring Boot 4.2 (via the foundation Spring Boot parent POM)
-- MyBatis 3.x (XML mappers, no JPA) + PostgreSQL 17
-- Liquibase schema migrations (system + per-tenant), driven by `foundation-tenancy`
+- MyBatis + PostgreSQL 17 · Liquibase (system + per-tenant migrations)
 - RabbitMQ (passive event consumption via Spring AMQP)
-- foundation-audit-model & foundation-audit-spi
+- `foundation-audit-model` & `foundation-audit-spi`
 - Spring Security OAuth2 Resource Server (JWT)
-- Micrometer + Prometheus, Logstash JSON logging
+- Micrometer + Prometheus · springdoc-openapi
 
-## Observability
-
-- **Actuator**: exposed on the management port `8081` — `health`, `info`, `metrics`, `prometheus`. Liveness and readiness probes are enabled (`/actuator/health/liveness`, `/actuator/health/readiness`).
-- **Metrics**: Micrometer with the Prometheus registry (`/actuator/prometheus`). The service exposes the standard JVM, HTTP and Spring Boot metrics; no custom business metrics are registered.
-- **Logging**: structured JSON logs via the Logstash encoder (`logback-spring.xml`), tagged with the `correlationId` taken from `X-Correlation-ID`.
+---
 
 ## Prerequisites
 
@@ -62,21 +83,16 @@ Base path: `/api/v1/audit/admin/logs`
 ## Quick Start
 
 ```bash
-# Clone the repository
 git clone https://github.com/IQKV/foundation-audit-service.git
 cd foundation-audit-service
 
-# Install git hooks
-pnpm install
+pnpm install          # git hooks
 
-# Copy environment variables
 cp .env.example .env.local
 # Edit .env.local — defaults work for local Docker setup
 
-# Start infrastructure dependencies (PostgreSQL, RabbitMQ)
-docker compose up -d
+docker compose up -d  # PostgreSQL, RabbitMQ
 
-# Run the service (activates the local profile + DevTools)
 ./mvnw spring-boot:run -Plocal
 # → API:      http://localhost:8080
 # → Actuator: http://localhost:8081/actuator/health
@@ -85,64 +101,57 @@ docker compose up -d
 
 ## Environment Variables
 
-| Variable                 | Default                     | Description                                                             |
-| :----------------------- | :-------------------------- | :---------------------------------------------------------------------- |
-| `DB_HOST`                | `localhost`                 | PostgreSQL host                                                         |
-| `DB_PORT`                | `5432`                      | PostgreSQL port                                                         |
-| `DB_NAME`                | `auditservice`              | Database name                                                           |
-| `DB_USERNAME`            | `svc_audit_dba`             | Database user                                                           |
-| `DB_PASSWORD`            | `svc_audit_dba`             | Database password                                                       |
-| `RABBITMQ_HOST`          | `localhost`                 | RabbitMQ host                                                           |
-| `RABBITMQ_PORT`          | `5672`                      | RabbitMQ AMQP port                                                      |
-| `RABBITMQ_USERNAME`      | `svc_audit_rmq`             | RabbitMQ user                                                           |
-| `RABBITMQ_PASSWORD`      | `svc_audit_rmq`             | RabbitMQ password                                                       |
-| `JWT_JWKS_URI`           | _(blank)_                   | IAM JWKS endpoint (deployed/K8s). Mutually exclusive with the PEM below |
-| `JWT_PUBLIC_KEY_PATH`    | `classpath:keys/public.pem` | RSA public key PEM used to verify JWTs in local dev / tests             |
-| `ROLLOUT_MODE`           | `MULTI_TENANT`              | Platform mode: `MULTI_TENANT` or `SINGLE_TENANT`                        |
-| `SPRING_PROFILES_ACTIVE` | `local`                     | Active Spring profile                                                   |
+| Variable                 | Default                     | Description                                                            |
+| ------------------------ | --------------------------- | ---------------------------------------------------------------------- |
+| `DB_HOST`                | `localhost`                 | PostgreSQL host                                                        |
+| `DB_PORT`                | `5432`                      | PostgreSQL port                                                        |
+| `DB_NAME`                | `auditservice`              | Database name                                                          |
+| `DB_USERNAME`            | `svc_audit_dba`             | Database user                                                          |
+| `DB_PASSWORD`            | `svc_audit_dba`             | Database password                                                      |
+| `RABBITMQ_HOST`          | `localhost`                 | RabbitMQ host                                                          |
+| `RABBITMQ_PORT`          | `5672`                      | RabbitMQ AMQP port                                                     |
+| `RABBITMQ_USERNAME`      | `svc_audit_rmq`             | RabbitMQ user                                                          |
+| `RABBITMQ_PASSWORD`      | `svc_audit_rmq`             | RabbitMQ password                                                      |
+| `JWT_JWKS_URI`           | _(blank)_                   | IAM JWKS endpoint (K8s); mutually exclusive with `JWT_PUBLIC_KEY_PATH` |
+| `JWT_PUBLIC_KEY_PATH`    | `classpath:keys/public.pem` | RSA public key PEM for local dev / tests                               |
+| `ROLLOUT_MODE`           | `MULTI_TENANT`              | `MULTI_TENANT` or `SINGLE_TENANT`                                      |
+| `SPRING_PROFILES_ACTIVE` | `local`                     | Active Spring profile                                                  |
 
-> Copy `.env.example` to `.env.local` / `.env.uat` / `.env.prd` and fill in values per environment. The defaults match the local Docker Compose setup — no edits needed for first-run.
->
-> Exactly one of `JWT_JWKS_URI` or `JWT_PUBLIC_KEY_PATH` must be set; startup fails if both (or neither) are provided.
+> Copy `.env.example` to `.env.local` / `.env.uat` / `.env.prd`. Exactly one of
+> `JWT_JWKS_URI` or `JWT_PUBLIC_KEY_PATH` must be set; startup fails otherwise.
 
 ## Maven Commands
 
 ```bash
-# Build and test (skip Checkstyle during development)
-./mvnw clean verify -Dcheckstyle.skip=true
-
-# Run tests only
-./mvnw test -Dcheckstyle.skip=true
-
-# Explicit Checkstyle check
-./mvnw checkstyle:check
-
-# Coverage report → target/site/jacoco/index.html
-./mvnw jacoco:report
-
-# Production build
-./mvnw clean package -Pproduction
+./mvnw clean verify -Dcheckstyle.skip=true   # Build and test
+./mvnw test -Dcheckstyle.skip=true           # Tests only
+./mvnw checkstyle:check                       # Explicit style check
+./mvnw jacoco:report                          # Coverage → target/site/jacoco/
+./mvnw clean package -Pproduction            # Production build
 ```
 
 ## Docker
 
 ```bash
-# Build image
-docker build -t iqkv/foundation-audit-service:latest .
+# Infrastructure only (run service from IDE)
+docker compose up -d
 
-# Run with full platform stack
+# Full stack including service container
+docker build -t iqkv/foundation-audit-service:latest .
 docker compose -f compose.container.yaml up -d
 ```
 
 ## Monitoring
 
 | Endpoint                   | Description                      |
-| :------------------------- | :------------------------------- |
+| -------------------------- | -------------------------------- |
 | `GET /actuator/health`     | Liveness + readiness probes      |
 | `GET /actuator/info`       | Build info and platform metadata |
-| `GET /actuator/metrics`    | Application metrics              |
 | `GET /actuator/prometheus` | Prometheus scrape endpoint       |
-| `GET /swagger-ui.html`     | API documentation                |
+| `GET /swagger-ui.html`     | Swagger UI                       |
+
+Structured JSON logs via the Logstash encoder, tagged with `correlationId` from
+`X-Correlation-ID`.
 
 ## Project Structure
 
@@ -150,36 +159,26 @@ docker compose -f compose.container.yaml up -d
 src/main/java/com/iqkv/foundation/auditservice/
 ├── audit/                     # Core bounded context (DDD onion layout)
 │   ├── domain/                # AuditRecord entity, AuditStore port
-│   ├── application/           # AuditLogOrchestrator (implements AuditLogService)
-│   │   └── dto/               # AuditActionCount DTO
+│   ├── application/           # AuditLogOrchestrator + dto/
 │   └── adapter/in/rest/       # AuditSearchRestResource (Admin API)
 ├── infrastructure/
 │   ├── config/                # Spring, RabbitMQ, MyBatis, Jackson, Web, ShedLock, i18n
 │   ├── messaging/             # AuditEventListener, TenantProvisioningConsumer
 │   ├── persistence/           # AuditMapper (+ XML), MyBatisAuditStore, JsonbTypeHandler
 │   └── security/              # SecurityConfig, CorrelationIdFilter, JwtClaimNames
-├── tenancy/                   # TenantExtractionFilter, tenant context at the edge
+├── tenancy/                   # TenantExtractionFilter
 ├── shared/exception/          # Common exceptions
 └── AuditServiceApplication.java
 ```
 
-## Contributing
-
-Please read our [Contributing Guidelines](.github/CONTRIBUTING.md) and [Code of Conduct](.github/CODE_OF_CONDUCT.md).
+> See [AGENTS.md](AGENTS.md) for repository structure, DDD patterns, and agent guidelines.
 
 ---
 
-## Boilerplate Architecture
-
-- **Passive Consumption**: Spring AMQP `@RabbitListener` on the `iqkv.audit.service.events` queue, bound with `#` to the shared `iqkv.events` exchange, captures platform-wide events without modifying source microservices
-- **Persistence**: MyBatis with XML mappers + PostgreSQL; a custom `JsonbTypeHandler` stores dynamic event metadata; Liquibase manages system and per-tenant schemas through `foundation-tenancy`
-- **Security**: Spring Security + OAuth2 Resource Server; the administrative API is restricted to the `PLATFORM_ADMIN` authority
-- **SPI Pattern**: Persistence and context propagation are decoupled via `foundation-audit-spi` (`AuditLogService`, `AuditContextInterceptor`)
-- **Observability**: Micrometer + Prometheus; structured JSON logging with the Logstash encoder; health probes for Kubernetes readiness/liveness
-- **Quality Tools**: Checkstyle, JaCoCo (60% gate), ArchUnit, commit convention enforcement
-
-> See [AGENTS.md](AGENTS.md) for repository structure, DDD patterns, and agent guidelines.
-
 ## License
 
-This project is licensed under the Apache License. See the [LICENSE](LICENSE) file for details.
+Apache License 2.0 — see [LICENSE](LICENSE).
+
+## Contributing
+
+[Contributing Guidelines](.github/CONTRIBUTING.md) · [Code of Conduct](.github/CODE_OF_CONDUCT.md)
